@@ -58,6 +58,10 @@ class AukGardenCard extends HTMLElement {
     const plantsState = states[this._config.plants_entity];
     const attributes = plantsState?.attributes ?? {};
     const plants = attributes.plants ?? [];
+    const catalogue = attributes.plant_catalogue ?? [];
+    const containers = attributes.containers ?? [];
+    const pairs = attributes.container_pairs ?? [];
+    const cycles = attributes.growing_cycles ?? [];
     const mapping = attributes.entity_mapping ?? {};
 
     const getEntity = (key, legacyDefault) => {
@@ -78,6 +82,38 @@ class AukGardenCard extends HTMLElement {
       "light_mode",
       "select.auk_mini_2_light_mode"
     );
+
+    const cycleStart = getEntity("light_cycle_start");
+    const cycleFinish = getEntity("light_cycle_finish");
+    const cycleProgress = getEntity("light_cycle_progress");
+    const clockDrift = getEntity("clock_drift");
+    const syncClock = getEntity("sync_clock");
+
+    const capitalize = (str) => {
+      return str.charAt(0).toUpperCase() + str.slice(1)
+    }
+
+    const displayState = (entity) => {
+      const state = entity?.state;
+      return state && !["unknown", "unavailable"].includes(state)
+        ? capitalize(state)
+        : "—";
+    };
+
+    const sliceEntity = (entity, cutoff) => {
+      const state = entity?.state;
+      return state && !["unkown", "unavilable"].includes(state)
+        ? state.substring(0, state.length - cutoff)
+        : "-";
+    }
+
+    const progressValue = Number(
+      String(cycleProgress?.state ?? "").replace("%", "")
+    );
+
+    const progressPercent = Number.isFinite(progressValue)
+      ? Math.max(0, Math.min(100, progressValue))
+      : null;
 
     const plantCards = plants.map((plant) => {
       const planted = plant.planted_on ? new Date(`${plant.planted_on}T00:00:00`) : null;
@@ -131,6 +167,140 @@ class AukGardenCard extends HTMLElement {
         </article>`;
     }).join("");
 
+        const pairMap = Object.fromEntries(
+      pairs.map((pair) => [pair.id, pair])
+    );
+
+    const cycleMap = Object.fromEntries(
+      cycles.map((cycle) => [cycle.id, cycle])
+    );
+
+    const containerGroups = [];
+    const processedContainers = new Set();
+
+    [...containers]
+      .sort((a, b) => a.id - b.id)
+      .forEach((container) => {
+        if (processedContainers.has(container.id)) return;
+
+        const pair = pairMap[container.pair_id];
+        const ids = pair?.linked
+          ? container.pair_id.split("-").map(Number)
+          : [container.id];
+
+        ids.forEach((id) => processedContainers.add(id));
+
+        containerGroups.push({
+          ids,
+          label: ids.length > 1
+            ? `Containers ${ids.join(" + ")}`
+            : `Container ${container.id}`,
+          cycle: cycleMap[container.active_cycle_id] ?? null,
+        });
+      });
+
+    const containerCards = containerGroups.map((group) => {
+      const cycle = group.cycle;
+      const containerId = group.ids[0];
+
+      const options = catalogue.map((plant) => `
+        <option value="${escapeHtml(plant.id)}">
+          ${escapeHtml(plant.name)}${plant.variety
+            ? ` – ${escapeHtml(plant.variety)}`
+            : ""}
+        </option>
+      `).join("");
+
+      const content = cycle
+        ? `
+          <div class="growing-plant">
+            <h4>${escapeHtml(cycle.plant_name)}</h4>
+            <p>${escapeHtml(cycle.variety || "Plant")}</p>
+            <div class="growth-dates">
+              <span>Planted</span>
+              <b>${escapeHtml(cycle.planted_on?.slice(0, 10) ?? "—")}</b>
+              <span>First sprouts expected</span>
+              <b>${escapeHtml(cycle.expected_first_sprouts ?? "—")}</b>
+              <span>First harvest expected</span>
+              <b>${escapeHtml(cycle.expected_first_harvest ?? "—")}</b>
+              <span>Expected end of life</span>
+              <b>${escapeHtml(cycle.expected_end_of_life ?? "—")}</b>
+              <span>Last harvested</span>
+              <b>${escapeHtml(cycle.last_harvested ?? "Not harvested")}</b>
+            </div>
+            <p class="muted">
+              ${cycle.harvest_history?.length ?? 0} harvest(s) recorded
+            </p>
+            <div class="container-actions">
+              <button class="primary" data-harvest="${containerId}">
+                Harvest
+              </button>
+              <button class="secondary" data-finish="${containerId}">
+                Finish growing
+              </button>
+            </div>
+          </div>
+        `
+        : `
+          <form class="plant-container-form" data-container="${containerId}">
+            <label>
+              Choose a plant
+              <select name="plant_id" required>
+                <option value="">Select a plant…</option>
+                ${options}
+              </select>
+            </label>
+            <label>
+              Planting date
+              <input type="date" name="planted_on">
+            </label>
+            <button class="primary" type="submit">
+              Start growing
+            </button>
+          </form>
+        `;
+
+      return `
+        <article class="container-card">
+          <div class="container-heading">
+            <h4>${escapeHtml(group.label)}</h4>
+            <span class="container-status ${cycle ? "occupied" : "empty-status"}">
+              ${cycle ? "Growing" : "Empty"}
+            </span>
+          </div>
+          ${content}
+        </article>
+      `;
+    }).join("");
+
+    const pairControls = ["1-2", "3-4"].map((pairId) => {
+      const pair = pairMap[pairId] ?? { linked: false };
+      const ids = pairId.split("-").map(Number);
+      const occupied = ids.some((id) => {
+        const container = containers.find((item) => item.id === id);
+        return container?.active_cycle_id;
+      });
+
+      return `
+        <div class="pair-control">
+          <div>
+            <b>Containers ${pairId.replace("-", " & ")}</b>
+            <small>${pair.linked
+              ? "Linked – growing as one unit"
+              : "Independent containers"}</small>
+          </div>
+          <button
+            class="secondary"
+            data-toggle-pair="${pairId}"
+            data-linked="${pair.linked}"
+            ${occupied ? "disabled" : ""}
+          >
+            ${pair.linked ? "Unlink" : "Link"}
+          </button>
+        </div>
+      `;
+    }).join("");
+
     this.shadowRoot.innerHTML = `
       <style>
         :host { display:block; color:var(--primary-text-color); }
@@ -173,6 +343,193 @@ class AukGardenCard extends HTMLElement {
         .add summary { font-weight:600; }
         .empty { padding:24px 12px; text-align:center; color:var(--secondary-text-color); }
         @media (max-width:420px) { .status-grid { grid-template-columns:1fr 1fr; } .dates { flex-direction:column; } }
+        .schedule {
+          padding:16px;
+          border-top:1px solid var(--divider-color);
+        }
+        .schedule-grid {
+          display:grid;
+          grid-template-columns:repeat(2,1fr);
+          gap:12px;
+          margin:14px 0;
+        }
+        .schedule-item {
+          background:var(--secondary-background-color);
+          border-radius:14px;
+          padding:12px;
+        }
+        .schedule-item small {
+          display:block;
+          color:var(--secondary-text-color);
+          font-size:11px;
+          margin-bottom:5px;
+        }
+        .schedule-item b {
+          font-size:20px;
+        }
+        .progress-track {
+          height:9px;
+          background:var(--secondary-background-color);
+          border-radius:20px;
+          overflow:hidden;
+          margin:8px 0;
+        }
+        .progress-track span {
+          display:block;
+          height:100%;
+          background:#83a978;
+          border-radius:20px;
+        }
+        .next-events {
+          display:grid;
+          gap:8px;
+          margin-top:14px;
+        }
+        .next-event {
+          display:flex;
+          justify-content:space-between;
+          gap:10px;
+          font-size:12px;
+        }
+        .device-status {
+          padding:16px;
+          border-top:1px solid var(--divider-color);
+        }
+        .device-row {
+          display:flex;
+          align-items:center;
+          justify-content:space-between;
+          gap:10px;
+          padding:10px 0;
+          font-size:13px;
+        }
+        .device-row span {
+          color:var(--secondary-text-color);
+        }
+        .sync-button {
+          width:100%;
+          margin-top:8px;
+          color:var(--primary-text-color);
+          background:var(--secondary-background-color);
+          font-weight:600;
+        }
+        .sync-button:disabled {
+          opacity:.5;
+          cursor:not-allowed;
+        }
+                .container-grid {
+          display:grid;
+          grid-template-columns:repeat(2,minmax(0,1fr));
+          gap:12px;
+          margin-top:14px;
+        }
+        .container-card {
+          min-width:0;
+          padding:14px;
+          border:1px solid var(--divider-color);
+          border-radius:16px;
+        }
+        .container-heading {
+          display:flex;
+          align-items:center;
+          justify-content:space-between;
+          gap:8px;
+          margin-bottom:12px;
+        }
+        .container-heading h4,
+        .growing-plant h4 {
+          margin:0;
+          font-size:15px;
+        }
+        .container-status {
+          padding:4px 8px;
+          border-radius:20px;
+          font-size:10px;
+          white-space:nowrap;
+        }
+        .occupied {
+          background:var(--success-color, #668c60);
+          color:white;
+        }
+        .empty-status {
+          background:var(--secondary-background-color);
+          color:var(--secondary-text-color);
+        }
+        .container-card form {
+          display:grid;
+          gap:10px;
+        }
+        .container-card select,
+        .container-card input {
+          box-sizing:border-box;
+          width:100%;
+          padding:10px;
+          border:1px solid var(--divider-color);
+          border-radius:10px;
+          background:var(--card-background-color);
+          color:var(--primary-text-color);
+          font:inherit;
+        }
+        .growing-plant p {
+          margin:5px 0 12px;
+          color:var(--secondary-text-color);
+          font-size:12px;
+        }
+        .growth-dates {
+          display:grid;
+          grid-template-columns:1fr auto;
+          gap:7px;
+          font-size:11px;
+        }
+        .growth-dates span {
+          color:var(--secondary-text-color);
+        }
+        .growth-dates b {
+          text-align:right;
+        }
+        .container-actions {
+          display:grid;
+          gap:8px;
+          margin-top:14px;
+        }
+        .secondary {
+          background:var(--secondary-background-color);
+          color:var(--primary-text-color);
+        }
+        .secondary:disabled {
+          opacity:.4;
+          cursor:not-allowed;
+        }
+        .pair-controls {
+          display:grid;
+          gap:8px;
+          margin-top:12px;
+        }
+        .pair-control {
+          display:flex;
+          align-items:center;
+          justify-content:space-between;
+          gap:12px;
+          padding:12px;
+          border-radius:12px;
+          background:var(--secondary-background-color);
+        }
+        .pair-control small {
+          display:block;
+          margin-top:4px;
+          color:var(--secondary-text-color);
+          font-size:11px;
+        }
+        .catalogue-form {
+          display:grid;
+          gap:10px;
+          padding-top:12px;
+        }
+        @media (max-width:520px) {
+          .container-grid {
+            grid-template-columns:1fr;
+          }
+        }
       </style>
       <ha-card>
         <div class="hero">
@@ -180,32 +537,175 @@ class AukGardenCard extends HTMLElement {
           <p>Indoor growing companion</p>
         </div>
         <div class="status-grid">
-          <div class="status"><small>Grow light</small><b>${escapeHtml(light?.state ?? "Not configured")}</b></div>
-          <div class="status"><small>Growth mode</small><b>${escapeHtml(growth?.state ?? "Not configured")}</b></div>
-          <div class="status"><small>Light mode</small><b>${escapeHtml(lightMode?.state ?? "Not configured")}</b></div>
+          <div class="status"><small>Grow light</small><b>${escapeHtml(displayState(light))}</b></div>
+          <div class="status"><small>Growth mode</small><b>${escapeHtml(displayState(growth))}</b></div>
+          <div class="status"><small>Light mode</small><b>${escapeHtml(displayState(lightMode))}</b></div>
         </div>
+        <section class="schedule">
+          <h3>Lighting schedule</h3>
+
+          <div class="schedule-grid">
+            <div class="schedule-item">
+              <small>Lights turn on</small>
+              <b>${escapeHtml(sliceEntity(cycleStart, 3))}</b>
+            </div>
+            <div class="schedule-item">
+              <small>Lights turn off</small>
+              <b>${escapeHtml(sliceEntity(cycleFinish, 3))}</b>
+            </div>
+          </div>
+
+          <div class="section-head">
+            <span class="muted">Today's light cycle</span>
+            <b>${progressPercent === null
+              ? escapeHtml(displayState(cycleProgress))
+              : `${progressPercent}%`}</b>
+          </div>
+
+          <div class="progress-track">
+            <span style="width:${progressPercent ?? 0}%"></span>
+          </div>
+        </section>
+                <section class="device-status">
+          <h3>Device status</h3>
+
+          <div class="device-row">
+            <span>Clock drift</span>
+            <b>${escapeHtml(displayState(clockDrift))} sec</b>
+          </div>
+
+          <button
+            class="sync-button"
+            id="sync-clock"
+            ${!syncClock || ["unknown", "unavailable"].includes(syncClock.state)
+              ? "disabled"
+              : ""}
+          >
+            ↻ Synchronize clock
+          </button>
+        </section>
         <section class="section">
           <div class="section-head">
-            <div><h3>Your plants</h3><span class="muted">${plants.length} growing record${plants.length === 1 ? "" : "s"}</span></div>
+            <div>
+              <h3>Growing containers</h3>
+              <span class="muted">
+                Four containers · ${containerGroups.length} growing unit(s)
+              </span>
+            </div>
           </div>
-          ${plantCards || `<div class="empty">No plants yet. Add your first plant below.</div>`}
+
+          <div class="container-grid">
+            ${containerCards || `<div class="empty">No container data available.</div>`}
+          </div>
+
+          <div class="pair-controls">
+            <h3>Container linking</h3>
+            ${pairControls}
+          </div>
         </section>
+
         <section class="add">
           <details>
-            <summary>＋ Add a plant</summary>
-            <form id="add-form">
-              <label>Plant name<input name="name" placeholder="e.g. Basil" required></label>
-              <label>Variety<input name="variety" placeholder="e.g. Genovese"></label>
-              <label>Growing position<input name="position" placeholder="e.g. Position 1"></label>
-              <label>Planting date<input type="date" name="planted_on"></label>
-              <label>Expected harvest<input type="date" name="expected_harvest"></label>
-              <label>Photo URL or path<input name="photo" placeholder="/local/auk-basil.jpg"></label>
-              <label>Notes<textarea name="notes" placeholder="Observations, care notes..."></textarea></label>
-              <button class="primary" type="submit">Add plant</button>
+            <summary>＋ Add a custom plant</summary>
+            <form id="add-definition-form" class="catalogue-form">
+              <label>
+                Plant name
+                <input name="name" required placeholder="e.g. Thyme">
+              </label>
+              <label>
+                Variety
+                <input name="variety" placeholder="e.g. German winter">
+              </label>
+              <label>
+                Days until first sprouts
+                <input type="number" name="days_to_first_sprouts" min="1" required>
+              </label>
+              <label>
+                Days until first harvest
+                <input type="number" name="days_to_first_harvest" min="1" required>
+              </label>
+              <label>
+                Lifespan in days
+                <input type="number" name="lifespan_days" min="1" required>
+              </label>
+              <button class="primary" type="submit">
+                Add plant to catalogue
+              </button>
             </form>
           </details>
         </section>
       </ha-card>`;
+
+    this.shadowRoot.querySelectorAll(".plant-container-form")
+      .forEach((form) => {
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+
+          const data = Object.fromEntries(
+            new FormData(form).entries()
+          );
+
+          this._callService("plant_container", {
+            container_id: Number(form.dataset.container),
+            plant_id: data.plant_id,
+            ...(data.planted_on ? { planted_on: data.planted_on } : {}),
+          });
+        });
+      });
+
+    this.shadowRoot.querySelectorAll("[data-toggle-pair]")
+      .forEach((button) => {
+        button.addEventListener("click", () => {
+          this._callService("set_pair_linked", {
+            pair_id: button.dataset.togglePair,
+            linked: button.dataset.linked !== "true",
+          });
+        });
+      });
+
+    this.shadowRoot.querySelectorAll("[data-harvest]")
+      .forEach((button) => {
+        button.addEventListener("click", () => {
+          this._callService("harvest", {
+            container_id: Number(button.dataset.harvest),
+            record_harvest: true,
+          });
+        });
+      });
+
+    this.shadowRoot.querySelectorAll("[data-finish]")
+      .forEach((button) => {
+        button.addEventListener("click", () => {
+          if (!window.confirm(
+            "Finish this growing cycle and make the container available?"
+          )) return;
+
+          this._callService("finish_growing", {
+            container_id: Number(button.dataset.finish),
+            record_harvest: true,
+          });
+        });
+      });
+
+    this.shadowRoot.querySelector("#add-definition-form")
+      ?.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        const data = Object.fromEntries(
+          new FormData(event.currentTarget).entries()
+        );
+
+        this._callService("add_plant_definition", {
+          name: data.name,
+          variety: data.variety,
+          days_to_first_sprouts: Number(data.days_to_first_sprouts),
+          days_to_first_harvest: Number(data.days_to_first_harvest),
+          lifespan_days: Number(data.lifespan_days),
+        });
+
+        event.currentTarget.reset();
+        event.currentTarget.closest("details").open = false;
+      });
 
     this.shadowRoot.querySelector("#add-form")?.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -230,6 +730,32 @@ class AukGardenCard extends HTMLElement {
         }
       });
     });
+
+    this.shadowRoot.querySelector("#sync-clock")
+      ?.addEventListener("click", async (event) => {
+        const button = event.currentTarget;
+
+        if (!syncClock?.entity_id) {
+          console.error("Auk Garden: Sync clock entity not found.");
+          button.textContent = "Clock entity not found";
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = "Synchronizing…";
+
+        try {
+          await this._hass.callService("button", "press", {
+            entity_id: syncClock.entity_id,
+          });
+
+          button.textContent = "Clock sync requested";
+        } catch (error) {
+          console.error("Auk Garden: Clock synchronization failed.", error);
+          button.textContent = "Synchronization failed";
+          button.disabled = false;
+        }
+      });
   }
 }
 
