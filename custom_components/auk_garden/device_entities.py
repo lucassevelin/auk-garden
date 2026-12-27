@@ -30,34 +30,54 @@ ENTITY_MATCHERS = {
 }
 
 
+
+def async_get_auk_entity_candidates(
+    hass: HomeAssistant,
+    device_id: str,
+) -> dict[str, list[str]]:
+    """Return selectable entity IDs for each Auk Mini 2 function."""
+    registry = er.async_get(hass)
+    entries = er.async_entries_for_device(registry, device_id)
+
+    result: dict[str, list[str]] = {}
+
+    for key, (domain, _aliases) in ENTITY_MATCHERS.items():
+        result[key] = sorted(
+            entry.entity_id
+            for entry in entries
+            if entry.domain == domain
+            and entry.disabled_by is None
+        )
+
+    return result
+
+
 def async_get_auk_entities(
     hass: HomeAssistant,
     device_id: str,
 ) -> dict[str, str]:
-    """Return entity IDs mapped to their Auk Mini 2 functions."""
+    """Return automatically detected, unambiguous entity mappings."""
     registry = er.async_get(hass)
     entries = er.async_entries_for_device(registry, device_id)
 
+    candidates = async_get_auk_entity_candidates(hass, device_id)
     result: dict[str, str] = {}
 
     for key, (domain, aliases) in ENTITY_MATCHERS.items():
         matches = []
 
         for entry in entries:
-            if entry.domain != domain:
+            if entry.entity_id not in candidates[key]:
                 continue
 
-            # Prefer the integration-provided name. Fall back to the
-            # current entity ID, which also accommodates renamed entities
-            # when their original name is unavailable.
-            candidates = (
+            candidates_to_match = (
                 _normalise(entry.original_name),
                 _normalise(entry.entity_id),
             )
 
             if any(
                 alias in candidate
-                for candidate in candidates
+                for candidate in candidates_to_match
                 for alias in aliases
             ):
                 matches.append(entry.entity_id)
@@ -66,12 +86,8 @@ def async_get_auk_entities(
         if len(matches) == 1:
             result[key] = matches[0]
 
-    # The main light may have no separate original name.
-    lights = [
-        entry.entity_id
-        for entry in entries
-        if entry.domain == "light"
-    ]
+    # The main light may not have a recognisable original name.
+    lights = candidates.get("light", [])
     if "light" not in result and len(lights) == 1:
         result["light"] = lights[0]
 

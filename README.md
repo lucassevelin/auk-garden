@@ -41,9 +41,6 @@ Plant records are stored with Home Assistant's `Store` helper under `.storage`. 
 type: custom:auk-garden-card
 title: Auk Garden
 plants_entity: sensor.auk_garden_plants
-light_entity: light.auk_mini_2
-growth_mode_entity: select.auk_mini_2_growth_mode
-light_mode_entity: select.auk_mini_2_light_mode
 ```
 
 The integration serves and loads its bundled card automatically. No separate Lovelace resource or Mushroom dependency is required.

@@ -3,7 +3,24 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => 
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[char]));
 
+const ENTITY_FIELDS = {
+  light: "Grow light",
+  light_mode: "Light mode",
+  growth_mode: "Growth mode",
+  light_cycle_start: "Light cycle start",
+  light_cycle_finish: "Light cycle finish",
+  light_cycle_progress: "Light cycle progress",
+  next_light_on: "Next light on",
+  next_light_off: "Next light off",
+  clock_drift: "Clock drift",
+  sync_clock: "Sync clock",
+};
+
 class AukGardenCard extends HTMLElement {
+  static getConfigElement() {
+    return document.createElement("auk-garden-card-editor");
+  }
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -15,11 +32,9 @@ class AukGardenCard extends HTMLElement {
     this._config = {
       title: "Auk Garden",
       plants_entity: "sensor.auk_garden_plants",
-      light_entity: "light.auk_mini_2",
-      growth_mode_entity: "select.auk_mini_2_growth_mode",
-      light_mode_entity: "select.auk_mini_2_light_mode",
       ...config,
     };
+
     this._render();
   }
 
@@ -41,10 +56,28 @@ class AukGardenCard extends HTMLElement {
 
     const states = this._hass.states;
     const plantsState = states[this._config.plants_entity];
-    const plants = plantsState?.attributes?.plants ?? [];
-    const light = states[this._config.light_entity];
-    const growth = states[this._config.growth_mode_entity];
-    const lightMode = states[this._config.light_mode_entity];
+    const attributes = plantsState?.attributes ?? {};
+    const plants = attributes.plants ?? [];
+    const mapping = attributes.entity_mapping ?? {};
+
+    const getEntity = (key, legacyDefault) => {
+      const entityId =
+        this._config[`${key}_entity`] ??
+        mapping[key] ??
+        legacyDefault;
+
+      return states[entityId];
+    };
+
+    const light = getEntity("light", "light.auk_mini_2");
+    const growth = getEntity(
+      "growth_mode",
+      "select.auk_mini_2_growth_mode"
+    );
+    const lightMode = getEntity(
+      "light_mode",
+      "select.auk_mini_2_light_mode"
+    );
 
     const plantCards = plants.map((plant) => {
       const planted = plant.planted_on ? new Date(`${plant.planted_on}T00:00:00`) : null;
@@ -198,6 +231,190 @@ class AukGardenCard extends HTMLElement {
       });
     });
   }
+}
+
+class AukGardenCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+    this._hass = undefined;
+  }
+
+  setConfig(config) {
+    this._config = { ...config };
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  _getPlantsSensors() {
+    return Object.values(this._hass?.states ?? {}).filter(
+      (state) =>
+        state.entity_id.startsWith("sensor.") &&
+        state.attributes?.entity_candidates
+    );
+  }
+
+  _render() {
+    if (!this.shadowRoot || !this._hass) return;
+
+    const sensors = this._getPlantsSensors();
+    const plantsEntity =
+      this._config.plants_entity ?? sensors[0]?.entity_id ?? "";
+
+    const plantsState = this._hass.states[plantsEntity];
+    const attributes = plantsState?.attributes ?? {};
+    const mapping = attributes.entity_mapping ?? {};
+    const candidates = attributes.entity_candidates ?? {};
+
+    const sensorOptions = sensors.map((sensor) => `
+      <option
+        value="${escapeHtml(sensor.entity_id)}"
+        ${sensor.entity_id === plantsEntity ? "selected" : ""}
+      >
+        ${escapeHtml(sensor.attributes.friendly_name ?? sensor.entity_id)}
+      </option>
+    `).join("");
+
+    const entityFields = Object.entries(ENTITY_FIELDS).map(
+      ([key, label]) => {
+        const configKey = `${key}_entity`;
+        const selected = this._config[configKey] ?? mapping[key] ?? "";
+        const options = [...new Set([
+          ...(candidates[key] ?? []),
+          ...(selected ? [selected] : []),
+        ])];
+
+        return `
+          <label>
+            ${escapeHtml(label)}
+            <select data-field="${configKey}">
+              <option value="">Not configured</option>
+              ${options.map((entityId) => `
+                <option
+                  value="${escapeHtml(entityId)}"
+                  ${entityId === selected ? "selected" : ""}
+                >
+                  ${escapeHtml(entityId)}
+                </option>
+              `).join("")}
+            </select>
+          </label>
+        `;
+      }
+    ).join("");
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: block;
+          color: var(--primary-text-color);
+        }
+
+        .editor {
+          display: grid;
+          gap: 16px;
+        }
+
+        label {
+          display: grid;
+          gap: 6px;
+          font-size: 13px;
+        }
+
+        input, select {
+          box-sizing: border-box;
+          width: 100%;
+          padding: 10px;
+          border: 1px solid var(--divider-color);
+          border-radius: 8px;
+          background: var(--card-background-color);
+          color: var(--primary-text-color);
+          font: inherit;
+        }
+
+        h3 {
+          margin: 0 0 4px;
+          font-size: 15px;
+        }
+
+        p {
+          margin: 0;
+          color: var(--secondary-text-color);
+          font-size: 12px;
+        }
+      </style>
+
+      <div class="editor">
+        <label>
+          Card title
+          <input
+            id="title"
+            value="${escapeHtml(this._config.title ?? "Auk Garden")}"
+          >
+        </label>
+
+        <label>
+          Auk Garden plants sensor
+          <select id="plants-entity">
+            ${sensorOptions}
+          </select>
+        </label>
+
+        <div>
+          <h3>Auk Mini 2 entities</h3>
+          <p>Automatically detected entities are selected by default.
+          You can override any selection.</p>
+        </div>
+
+        ${entityFields}
+      </div>
+    `;
+
+    this.shadowRoot.querySelector("#title")
+      ?.addEventListener("change", (event) => {
+        this._updateConfig({ title: event.target.value });
+      });
+
+    this.shadowRoot.querySelector("#plants-entity")
+      ?.addEventListener("change", (event) => {
+        this._updateConfig({
+          plants_entity: event.target.value,
+        });
+      });
+
+    this.shadowRoot.querySelectorAll("[data-field]")
+      .forEach((select) => {
+        select.addEventListener("change", (event) => {
+          this._updateConfig({
+            [event.target.dataset.field]: event.target.value || undefined,
+          });
+        });
+      });
+  }
+
+  _updateConfig(changes) {
+    this._config = { ...this._config, ...changes };
+
+    this.dispatchEvent(
+      new CustomEvent("config-changed", {
+        detail: { config: this._config },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+}
+
+if (!customElements.get("auk-garden-card-editor")) {
+  customElements.define(
+    "auk-garden-card-editor",
+    AukGardenCardEditor
+  );
 }
 
 if (!customElements.get("auk-garden-card")) {
