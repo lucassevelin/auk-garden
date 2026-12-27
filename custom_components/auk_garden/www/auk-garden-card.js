@@ -79,6 +79,38 @@ class AukGardenCard extends HTMLElement {
       "select.auk_mini_2_light_mode"
     );
 
+    const cycleStart = getEntity("light_cycle_start");
+    const cycleFinish = getEntity("light_cycle_finish");
+    const cycleProgress = getEntity("light_cycle_progress");
+    const clockDrift = getEntity("clock_drift");
+    const syncClock = getEntity("sync_clock");
+
+    const capitalize = (str) => {
+      return str.charAt(0).toUpperCase() + str.slice(1)
+    }
+
+    const displayState = (entity) => {
+      const state = entity?.state;
+      return state && !["unknown", "unavailable"].includes(state)
+        ? capitalize(state)
+        : "—";
+    };
+
+    const sliceEntity = (entity, cutoff) => {
+      const state = entity?.state;
+      return state && !["unkown", "unavilable"].includes(state)
+        ? state.substring(0, state.length - cutoff)
+        : "-";
+    }
+
+    const progressValue = Number(
+      String(cycleProgress?.state ?? "").replace("%", "")
+    );
+
+    const progressPercent = Number.isFinite(progressValue)
+      ? Math.max(0, Math.min(100, progressValue))
+      : null;
+
     const plantCards = plants.map((plant) => {
       const planted = plant.planted_on ? new Date(`${plant.planted_on}T00:00:00`) : null;
       const harvest = plant.expected_harvest ? new Date(`${plant.expected_harvest}T00:00:00`) : null;
@@ -173,6 +205,80 @@ class AukGardenCard extends HTMLElement {
         .add summary { font-weight:600; }
         .empty { padding:24px 12px; text-align:center; color:var(--secondary-text-color); }
         @media (max-width:420px) { .status-grid { grid-template-columns:1fr 1fr; } .dates { flex-direction:column; } }
+        .schedule {
+          padding:16px;
+          border-top:1px solid var(--divider-color);
+        }
+        .schedule-grid {
+          display:grid;
+          grid-template-columns:repeat(2,1fr);
+          gap:12px;
+          margin:14px 0;
+        }
+        .schedule-item {
+          background:var(--secondary-background-color);
+          border-radius:14px;
+          padding:12px;
+        }
+        .schedule-item small {
+          display:block;
+          color:var(--secondary-text-color);
+          font-size:11px;
+          margin-bottom:5px;
+        }
+        .schedule-item b {
+          font-size:20px;
+        }
+        .progress-track {
+          height:9px;
+          background:var(--secondary-background-color);
+          border-radius:20px;
+          overflow:hidden;
+          margin:8px 0;
+        }
+        .progress-track span {
+          display:block;
+          height:100%;
+          background:#83a978;
+          border-radius:20px;
+        }
+        .next-events {
+          display:grid;
+          gap:8px;
+          margin-top:14px;
+        }
+        .next-event {
+          display:flex;
+          justify-content:space-between;
+          gap:10px;
+          font-size:12px;
+        }
+        .device-status {
+          padding:16px;
+          border-top:1px solid var(--divider-color);
+        }
+        .device-row {
+          display:flex;
+          align-items:center;
+          justify-content:space-between;
+          gap:10px;
+          padding:10px 0;
+          font-size:13px;
+        }
+        .device-row span {
+          color:var(--secondary-text-color);
+        }
+        .sync-button {
+          width:100%;
+          margin-top:8px;
+          color:var(--primary-text-color);
+          background:var(--secondary-background-color);
+          font-weight:600;
+        }
+        .sync-button:disabled {
+          opacity:.5;
+          cursor:not-allowed;
+        }
       </style>
       <ha-card>
         <div class="hero">
@@ -180,10 +286,53 @@ class AukGardenCard extends HTMLElement {
           <p>Indoor growing companion</p>
         </div>
         <div class="status-grid">
-          <div class="status"><small>Grow light</small><b>${escapeHtml(light?.state ?? "Not configured")}</b></div>
-          <div class="status"><small>Growth mode</small><b>${escapeHtml(growth?.state ?? "Not configured")}</b></div>
-          <div class="status"><small>Light mode</small><b>${escapeHtml(lightMode?.state ?? "Not configured")}</b></div>
+          <div class="status"><small>Grow light</small><b>${escapeHtml(displayState(light))}</b></div>
+          <div class="status"><small>Growth mode</small><b>${escapeHtml(displayState(growth))}</b></div>
+          <div class="status"><small>Light mode</small><b>${escapeHtml(displayState(lightMode))}</b></div>
         </div>
+        <section class="schedule">
+          <h3>Lighting schedule</h3>
+
+          <div class="schedule-grid">
+            <div class="schedule-item">
+              <small>Lights turn on</small>
+              <b>${escapeHtml(sliceEntity(cycleStart, 3))}</b>
+            </div>
+            <div class="schedule-item">
+              <small>Lights turn off</small>
+              <b>${escapeHtml(sliceEntity(cycleFinish, 3))}</b>
+            </div>
+          </div>
+
+          <div class="section-head">
+            <span class="muted">Today's light cycle</span>
+            <b>${progressPercent === null
+              ? escapeHtml(displayState(cycleProgress))
+              : `${progressPercent}%`}</b>
+          </div>
+
+          <div class="progress-track">
+            <span style="width:${progressPercent ?? 0}%"></span>
+          </div>
+        </section>
+                <section class="device-status">
+          <h3>Device status</h3>
+
+          <div class="device-row">
+            <span>Clock drift</span>
+            <b>${escapeHtml(displayState(clockDrift))} sec</b>
+          </div>
+
+          <button
+            class="sync-button"
+            id="sync-clock"
+            ${!syncClock || ["unknown", "unavailable"].includes(syncClock.state)
+              ? "disabled"
+              : "disabled"}
+          >
+            ↻ Synchronize clock
+          </button>
+        </section>
         <section class="section">
           <div class="section-head">
             <div><h3>Your plants</h3><span class="muted">${plants.length} growing record${plants.length === 1 ? "" : "s"}</span></div>
@@ -394,6 +543,32 @@ class AukGardenCardEditor extends HTMLElement {
             [event.target.dataset.field]: event.target.value || undefined,
           });
         });
+      });
+    
+    this.shadowRoot.querySelector("#sync-clock")
+      ?.addEventListener("click", async (event) => {
+        const button = event.currentTarget;
+
+        if (!syncClock?.entity_id) {
+          console.error("Auk Garden: Sync clock entity not found.");
+          button.textContent = "Clock entity not found";
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = "Synchronizing…";
+
+        try {
+          await this._hass.callService("button", "press", {
+            entity_id: syncClock.entity_id,
+          });
+
+          button.textContent = "Clock sync requested";
+        } catch (error) {
+          console.error("Auk Garden: Clock synchronization failed.", error);
+          button.textContent = "Synchronization failed";
+          button.disabled = false;
+        }
       });
   }
 
