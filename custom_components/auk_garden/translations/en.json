@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Auk Garden",
+        "description": "Set up plant and growing-cycle management for your Auk Mini 2."
+      }
+    },
+    "abort": {
+      "already_configured": "Auk Garden is already configured."
+    }
+  }
+}

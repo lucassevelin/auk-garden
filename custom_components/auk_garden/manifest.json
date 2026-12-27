@@ -1,0 +1,15 @@
+{
+  "domain": "auk_garden",
+  "name": "Auk Garden",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["frontend", "http"],
+  "documentation": "https://github.com/lucassevelin/auk-garden",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/lucasssevelin/auk-garden/issues",
+  "version": "0.1.0",
+  "single_config_entry": true,
+  "categories": ["garden_plants"],
+  "connectivity": ["bluetooth"]
+}

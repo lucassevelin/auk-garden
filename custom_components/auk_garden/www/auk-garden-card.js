@@ -1,0 +1,215 @@
+/* Auk Garden custom card — initial MVP */
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[char]));
+
+class AukGardenCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+    this._hass = undefined;
+  }
+
+  setConfig(config) {
+    this._config = {
+      title: "Auk Garden",
+      plants_entity: "sensor.auk_garden_plants",
+      light_entity: "light.auk_mini_2",
+      growth_mode_entity: "select.auk_mini_2_growth_mode",
+      light_mode_entity: "select.auk_mini_2_light_mode",
+      ...config,
+    };
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  getCardSize() {
+    return 6;
+  }
+
+  _callService(service, data) {
+    this._hass.callService("auk_garden", service, data);
+  }
+
+  _render() {
+    if (!this.shadowRoot || !this._hass) return;
+
+    const states = this._hass.states;
+    const plantsState = states[this._config.plants_entity];
+    const plants = plantsState?.attributes?.plants ?? [];
+    const light = states[this._config.light_entity];
+    const growth = states[this._config.growth_mode_entity];
+    const lightMode = states[this._config.light_mode_entity];
+
+    const plantCards = plants.map((plant) => {
+      const planted = plant.planted_on ? new Date(`${plant.planted_on}T00:00:00`) : null;
+      const harvest = plant.expected_harvest ? new Date(`${plant.expected_harvest}T00:00:00`) : null;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const age = planted ? Math.max(0, Math.floor((today - planted) / 86400000)) : null;
+      const total = planted && harvest ? Math.floor((harvest - planted) / 86400000) : null;
+      const progress = total > 0 ? Math.max(0, Math.min(100, Math.round(age / total * 100))) : null;
+      const daysLeft = harvest ? Math.max(0, Math.ceil((harvest - today) / 86400000)) : null;
+      const photo = plant.photo
+        ? `<img class="plant-photo" src="${escapeHtml(plant.photo)}" alt="${escapeHtml(plant.name)}">`
+        : `<div class="plant-placeholder">🌱</div>`;
+
+      return `
+        <article class="plant">
+          ${photo}
+          <div class="plant-content">
+            <div class="plant-heading">
+              <div>
+                <h3>${escapeHtml(plant.name)}</h3>
+                <p>${escapeHtml(plant.variety || "Plant profile")}${plant.position ? ` · ${escapeHtml(plant.position)}` : ""}</p>
+              </div>
+              <button class="delete" data-remove="${escapeHtml(plant.id)}" title="Remove plant" aria-label="Remove ${escapeHtml(plant.name)}">×</button>
+            </div>
+            <div class="metrics">
+              <span><b>${age ?? "—"}</b><small>Days growing</small></span>
+              <span><b>${progress === null ? "—" : `${progress}%`}</b><small>Time progress</small></span>
+              <span><b>${daysLeft ?? "—"}</b><small>Days to harvest</small></span>
+            </div>
+            <div class="track"><span style="width:${progress ?? 0}%"></span></div>
+            <div class="dates">
+              <span>${plant.planted_on ? `Planted ${escapeHtml(plant.planted_on)}` : "Planting date not set"}</span>
+              <span>${plant.expected_harvest ? `Harvest ${escapeHtml(plant.expected_harvest)}` : "Harvest date not set"}</span>
+            </div>
+            ${plant.notes ? `<p class="notes">${escapeHtml(plant.notes)}</p>` : ""}
+            <details>
+              <summary>Edit plant</summary>
+              <form class="edit-form" data-edit="${escapeHtml(plant.id)}">
+                <label>Name<input name="name" value="${escapeHtml(plant.name)}" required></label>
+                <label>Variety<input name="variety" value="${escapeHtml(plant.variety)}"></label>
+                <label>Position<input name="position" value="${escapeHtml(plant.position)}"></label>
+                <label>Planting date<input type="date" name="planted_on" value="${escapeHtml(plant.planted_on)}"></label>
+                <label>Expected harvest<input type="date" name="expected_harvest" value="${escapeHtml(plant.expected_harvest)}"></label>
+                <label>Photo URL or path<input name="photo" value="${escapeHtml(plant.photo)}"></label>
+                <label>Notes<textarea name="notes">${escapeHtml(plant.notes)}</textarea></label>
+                <button class="primary" type="submit">Save changes</button>
+              </form>
+            </details>
+          </div>
+        </article>`;
+    }).join("");
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display:block; color:var(--primary-text-color); }
+        ha-card { overflow:hidden; border-radius:24px; }
+        .hero { padding:22px; color:white; background:linear-gradient(125deg,#294b35,#779b70); }
+        .hero h2 { margin:0; font-size:25px; font-weight:650; }
+        .hero p { margin:5px 0 0; opacity:.85; font-size:13px; }
+        .status-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:14px; }
+        .status { background:var(--secondary-background-color); border-radius:14px; padding:12px; min-width:0; }
+        .status small { display:block; color:var(--secondary-text-color); font-size:11px; margin-bottom:5px; }
+        .status b { font-size:13px; overflow-wrap:anywhere; }
+        .section { padding:4px 16px 16px; }
+        .section-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+        h3 { margin:0; font-size:17px; }
+        .muted { color:var(--secondary-text-color); font-size:12px; }
+        .plant { margin-top:12px; border:1px solid var(--divider-color); border-radius:18px; overflow:hidden; }
+        .plant-photo { display:block; width:100%; max-height:190px; object-fit:cover; }
+        .plant-placeholder { height:90px; display:grid; place-items:center; font-size:38px; background:var(--secondary-background-color); }
+        .plant-content { padding:14px; }
+        .plant-heading { display:flex; justify-content:space-between; gap:10px; }
+        .plant-heading h3 { font-size:17px; }
+        .plant-heading p { margin:4px 0 0; color:var(--secondary-text-color); font-size:12px; }
+        button { font:inherit; cursor:pointer; border:0; border-radius:12px; padding:9px 13px; }
+        .primary { color:white; background:#668c60; font-weight:600; }
+        .delete { background:var(--secondary-background-color); color:var(--primary-text-color); font-size:20px; line-height:1; }
+        .metrics { display:grid; grid-template-columns:repeat(3,1fr); text-align:center; gap:5px; margin:16px 0 10px; }
+        .metrics b { display:block; font-size:21px; }
+        .metrics small { display:block; color:var(--secondary-text-color); font-size:10px; }
+        .track { height:8px; border-radius:20px; background:var(--secondary-background-color); overflow:hidden; }
+        .track span { display:block; height:100%; background:#83a978; border-radius:20px; }
+        .dates { display:flex; justify-content:space-between; gap:8px; margin-top:8px; color:var(--secondary-text-color); font-size:10px; }
+        .notes { font-size:12px; white-space:pre-wrap; }
+        details { margin-top:12px; border-top:1px solid var(--divider-color); padding-top:10px; }
+        summary { cursor:pointer; font-size:13px; color:var(--primary-color); }
+        form { display:grid; gap:9px; margin-top:12px; }
+        label { display:grid; gap:4px; font-size:12px; color:var(--secondary-text-color); }
+        input, textarea { box-sizing:border-box; width:100%; padding:10px; border-radius:10px; border:1px solid var(--divider-color); background:var(--card-background-color); color:var(--primary-text-color); font:inherit; }
+        textarea { min-height:65px; resize:vertical; }
+        .add { padding:16px; border-top:1px solid var(--divider-color); }
+        .add summary { font-weight:600; }
+        .empty { padding:24px 12px; text-align:center; color:var(--secondary-text-color); }
+        @media (max-width:420px) { .status-grid { grid-template-columns:1fr 1fr; } .dates { flex-direction:column; } }
+      </style>
+      <ha-card>
+        <div class="hero">
+          <h2>${escapeHtml(this._config.title)}</h2>
+          <p>Indoor growing companion</p>
+        </div>
+        <div class="status-grid">
+          <div class="status"><small>Grow light</small><b>${escapeHtml(light?.state ?? "Not configured")}</b></div>
+          <div class="status"><small>Growth mode</small><b>${escapeHtml(growth?.state ?? "Not configured")}</b></div>
+          <div class="status"><small>Light mode</small><b>${escapeHtml(lightMode?.state ?? "Not configured")}</b></div>
+        </div>
+        <section class="section">
+          <div class="section-head">
+            <div><h3>Your plants</h3><span class="muted">${plants.length} growing record${plants.length === 1 ? "" : "s"}</span></div>
+          </div>
+          ${plantCards || `<div class="empty">No plants yet. Add your first plant below.</div>`}
+        </section>
+        <section class="add">
+          <details>
+            <summary>＋ Add a plant</summary>
+            <form id="add-form">
+              <label>Plant name<input name="name" placeholder="e.g. Basil" required></label>
+              <label>Variety<input name="variety" placeholder="e.g. Genovese"></label>
+              <label>Growing position<input name="position" placeholder="e.g. Position 1"></label>
+              <label>Planting date<input type="date" name="planted_on"></label>
+              <label>Expected harvest<input type="date" name="expected_harvest"></label>
+              <label>Photo URL or path<input name="photo" placeholder="/local/auk-basil.jpg"></label>
+              <label>Notes<textarea name="notes" placeholder="Observations, care notes..."></textarea></label>
+              <button class="primary" type="submit">Add plant</button>
+            </form>
+          </details>
+        </section>
+      </ha-card>`;
+
+    this.shadowRoot.querySelector("#add-form")?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+      this._callService("add_plant", data);
+      event.currentTarget.reset();
+      event.currentTarget.closest("details").open = false;
+    });
+
+    this.shadowRoot.querySelectorAll(".edit-form").forEach((form) => {
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(form).entries());
+        this._callService("update_plant", { plant_id: form.dataset.edit, ...data });
+      });
+    });
+
+    this.shadowRoot.querySelectorAll("[data-remove]").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (window.confirm("Remove this plant from Auk Garden?")) {
+          this._callService("remove_plant", { plant_id: button.dataset.remove });
+        }
+      });
+    });
+  }
+}
+
+if (!customElements.get("auk-garden-card")) {
+  customElements.define("auk-garden-card", AukGardenCard);
+}
+
+window.customCards = window.customCards || [];
+
+window.customCards.push({
+  type: "auk-garden-card",
+  name: "Auk Garden",
+  description: "Monitor and manage your Auk Mini 2 plants.",
+  preview: true,
+  documentationURL: "https://github.com/lucassevelin/auk-garden",
+});

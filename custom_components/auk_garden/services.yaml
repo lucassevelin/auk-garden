@@ -1,0 +1,83 @@
+add_plant:
+  name: Add plant
+  description: Add a plant and its current growing cycle.
+  fields:
+    name:
+      name: Plant name
+      required: true
+      selector:
+        text:
+    variety:
+      name: Variety
+      selector:
+        text:
+    position:
+      name: Growing position
+      selector:
+        text:
+    planted_on:
+      name: Planting date
+      selector:
+        date:
+    expected_harvest:
+      name: Expected harvest
+      selector:
+        date:
+    photo:
+      name: Photo URL or local path
+      selector:
+        text:
+    notes:
+      name: Notes
+      selector:
+        text:
+          multiline: true
+
+update_plant:
+  name: Update plant
+  description: Update an existing plant record.
+  fields:
+    plant_id:
+      name: Plant ID
+      required: true
+      selector:
+        text:
+    name:
+      name: Plant name
+      selector:
+        text:
+    variety:
+      name: Variety
+      selector:
+        text:
+    position:
+      name: Growing position
+      selector:
+        text:
+    planted_on:
+      name: Planting date
+      selector:
+        date:
+    expected_harvest:
+      name: Expected harvest
+      selector:
+        date:
+    photo:
+      name: Photo URL or local path
+      selector:
+        text:
+    notes:
+      name: Notes
+      selector:
+        text:
+          multiline: true
+
+remove_plant:
+  name: Remove plant
+  description: Remove a plant record.
+  fields:
+    plant_id:
+      name: Plant ID
+      required: true
+      selector:
+        text:
