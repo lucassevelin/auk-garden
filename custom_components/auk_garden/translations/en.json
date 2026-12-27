@@ -2,12 +2,19 @@
   "config": {
     "step": {
       "user": {
-        "title": "Auk Garden",
-        "description": "Set up plant and growing-cycle management for your Auk Mini 2."
+        "title": "Connect your Auk Mini 2",
+        "description": "Select the Auk Mini 2 you want to manage with Auk Garden.",
+        "data": {
+          "auk_device_id": "Auk Mini 2 device"
+        }
       }
     },
     "abort": {
-      "already_configured": "Auk Garden is already configured."
+      "already_configured": "Auk Garden is already configured.",
+      "no_devices": "No configured Auk Mini 2 devices were found. Install and configure the Auk Mini 2 integration first."
+    },
+    "error": {
+      "invalid_device": "The selected device could not be found."
     }
   }
 }

@@ -1,6 +1,7 @@
 """Constants for Auk Garden."""
 
 DOMAIN = "auk_garden"
+CONF_AUK_DEVICE_ID = "auk_device_id"
 PLATFORMS = ["sensor"]
 
 STORAGE_VERSION = 1
