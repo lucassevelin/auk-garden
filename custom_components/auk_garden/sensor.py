@@ -54,6 +54,10 @@ class AukGardenPlantsSensor(SensorEntity):
                 self.hass,
                 self._device_id,
             ),
+            "plant_catalogue": self._store.catalogue,
+            "containers": self._store.containers,
+            "container_pairs": self._store.pairs,
+            "growing_cycles": self._store.cycles,
         }
 
     async def async_added_to_hass(self) -> None:
