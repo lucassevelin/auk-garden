@@ -328,7 +328,7 @@ class AukGardenCard extends HTMLElement {
             id="sync-clock"
             ${!syncClock || ["unknown", "unavailable"].includes(syncClock.state)
               ? "disabled"
-              : "disabled"}
+              : ""}
           >
             ↻ Synchronize clock
           </button>
@@ -379,6 +379,32 @@ class AukGardenCard extends HTMLElement {
         }
       });
     });
+
+    this.shadowRoot.querySelector("#sync-clock")
+      ?.addEventListener("click", async (event) => {
+        const button = event.currentTarget;
+
+        if (!syncClock?.entity_id) {
+          console.error("Auk Garden: Sync clock entity not found.");
+          button.textContent = "Clock entity not found";
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = "Synchronizing…";
+
+        try {
+          await this._hass.callService("button", "press", {
+            entity_id: syncClock.entity_id,
+          });
+
+          button.textContent = "Clock sync requested";
+        } catch (error) {
+          console.error("Auk Garden: Clock synchronization failed.", error);
+          button.textContent = "Synchronization failed";
+          button.disabled = false;
+        }
+      });
   }
 }
 
@@ -543,32 +569,6 @@ class AukGardenCardEditor extends HTMLElement {
             [event.target.dataset.field]: event.target.value || undefined,
           });
         });
-      });
-    
-    this.shadowRoot.querySelector("#sync-clock")
-      ?.addEventListener("click", async (event) => {
-        const button = event.currentTarget;
-
-        if (!syncClock?.entity_id) {
-          console.error("Auk Garden: Sync clock entity not found.");
-          button.textContent = "Clock entity not found";
-          return;
-        }
-
-        button.disabled = true;
-        button.textContent = "Synchronizing…";
-
-        try {
-          await this._hass.callService("button", "press", {
-            entity_id: syncClock.entity_id,
-          });
-
-          button.textContent = "Clock sync requested";
-        } catch (error) {
-          console.error("Auk Garden: Clock synchronization failed.", error);
-          button.textContent = "Synchronization failed";
-          button.disabled = false;
-        }
       });
   }
 
