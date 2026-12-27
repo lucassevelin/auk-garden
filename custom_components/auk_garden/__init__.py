@@ -23,7 +23,6 @@ from .const import (
     SERVICE_REMOVE_PLANT,
     SERVICE_UPDATE_PLANT,
     STATIC_URL,
-    INTEGRATION_VERSION,
 )
 from .storage import PlantStore
 

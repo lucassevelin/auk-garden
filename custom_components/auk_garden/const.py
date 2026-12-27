@@ -1,6 +1,7 @@
 """Constants for Auk Garden."""
 
 DOMAIN = "auk_garden"
+CONF_AUK_DEVICE_ID = "auk_device_id"
 PLATFORMS = ["sensor"]
 
 STORAGE_VERSION = 1
@@ -15,5 +16,3 @@ SERVICE_REMOVE_PLANT = "remove_plant"
 STATIC_URL = f"/{DOMAIN}"
 CARD_FILENAME = "auk-garden-card.js"
 CARD_URL = f"{STATIC_URL}/{CARD_FILENAME}"
-
-INTEGRATION_VERSION = "0.1.0"

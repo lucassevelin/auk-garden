@@ -4,8 +4,14 @@ from __future__ import annotations
 
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.core import callback
+from homeassistant.config_entries import ConfigEntry
 
 from .const import DOMAIN, EVENT_PLANTS_UPDATED
+from .const import CONF_AUK_DEVICE_ID
+from .device_entities import (
+    async_get_auk_entities,
+    async_get_auk_entity_candidates,
+)
 
 
 async def async_added_to_hass(self) -> None:
@@ -17,17 +23,17 @@ async def async_added_to_hass(self) -> None:
         )
     )
 
-
 class AukGardenPlantsSensor(SensorEntity):
-    """Expose the plant collection as a sensor with structured attributes."""
+    """Expose plants and Auk Mini 2 entity information."""
 
     _attr_has_entity_name = False
     _attr_name = "Auk Garden Plants"
     _attr_icon = "mdi:sprout"
     _attr_should_poll = False
 
-    def __init__(self, hass, store) -> None:
+    def __init__(self, store, device_id: str) -> None:
         self._store = store
+        self._device_id = device_id
         self._attr_unique_id = "auk_garden_plants"
 
     @property
@@ -36,15 +42,44 @@ class AukGardenPlantsSensor(SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return {"plants": self._store.plants}
+        """Expose plants and entity discovery information."""
+        return {
+            "plants": self._store.plants,
+            "device_id": self._device_id,
+            "entity_mapping": async_get_auk_entities(
+                self.hass,
+                self._device_id,
+            ),
+            "entity_candidates": async_get_auk_entity_candidates(
+                self.hass,
+                self._device_id,
+            ),
+        }
 
     async def async_added_to_hass(self) -> None:
+        """Subscribe to plant updates."""
         self.async_on_remove(
-            async_track_event(
-                self.hass, EVENT_PLANTS_UPDATED, self._handle_update
+            self.hass.bus.async_listen(
+                EVENT_PLANTS_UPDATED,
+                self._handle_update,
             )
         )
 
     @callback
     def _handle_update(self, event) -> None:
+        """Update sensor state after plant changes."""
         self.async_write_ha_state()
+
+
+async def async_setup_entry(
+    hass,
+    entry: ConfigEntry,
+    async_add_entities,
+) -> None:
+    """Set up the Auk Garden plants sensor."""
+    store = hass.data[DOMAIN][entry.entry_id]
+    device_id = entry.data[CONF_AUK_DEVICE_ID]
+
+    async_add_entities([
+        AukGardenPlantsSensor(store, device_id)
+    ])
