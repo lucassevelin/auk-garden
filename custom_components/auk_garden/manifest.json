@@ -1,7 +1,7 @@
 {
   "domain": "auk_garden",
   "name": "Auk Garden",
-  "codeowners": [],
+  "codeowners": ["@lucassevelin"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "auk_mini2"],
   "documentation": "https://github.com/lucassevelin/auk-garden",
@@ -10,6 +10,5 @@
   "issue_tracker": "https://github.com/lucasssevelin/auk-garden/issues",
   "version": "0.2.1",
   "single_config_entry": true,
-  "categories": ["garden_plants"],
-  "connectivity": ["bluetooth"]
+  "categories": ["garden_plants"]
 }
