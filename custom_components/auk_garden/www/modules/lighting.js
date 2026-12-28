@@ -5,6 +5,8 @@ import {
   renderStatusSelect,
 } from "./helpers.js";
 
+import { callHAService } from "./services.js";
+
 /**
  * Render the light controls, lighting schedule and device clock status.
  */
@@ -132,7 +134,7 @@ export function bindLightControlEvents(
       button.textContent = "Synchronizing…";
 
       try {
-        await hass.callService("button", "press", {
+        await callHAService(hass, "button", "press", {
           entity_id: syncClock.entity_id,
         });
 
@@ -159,7 +161,7 @@ export function bindLightControlEvents(
       button.disabled = true;
 
       try {
-        await hass.callService("light", "toggle", {
+        await callHAService(hass, "light", "toggle", {
           entity_id: light.entity_id,
         });
       } catch (error) {
@@ -182,7 +184,7 @@ export function bindLightControlEvents(
         }
 
         try {
-          await hass.callService("select", "select_option", {
+          await callHAService(hass, "select", "select_option", {
             entity_id: entity.entity_id,
             option: event.currentTarget.value,
           });
@@ -202,7 +204,7 @@ export function bindLightControlEvents(
     delete timerOwner._cycleTimeTimers[label];
 
     try {
-      await hass.callService("time", "set_value", {
+      await callHAService(hass, "time", "set_value", {
         entity_id: entity.entity_id,
         time: `${value}:00`,
       });

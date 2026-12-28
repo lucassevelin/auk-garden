@@ -1,4 +1,5 @@
 import { escapeHtml } from "./helpers.js";
+import { callAukGardenService } from "./services.js";
 
 export const renderGrowingContent = ({
   plants = [],
@@ -227,7 +228,7 @@ export const renderGrowingContent = ({
 
 
 // Plant and container event handlers
-export const bindGrowingEvents = (root, callService) => {
+export const bindGrowingEvents = (root, hass) => {
   root.querySelectorAll(".plant-container-form")
     .forEach((form) => {
       form.addEventListener("submit", (event) => {
@@ -237,7 +238,7 @@ export const bindGrowingEvents = (root, callService) => {
           new FormData(form).entries()
         );
 
-        callService("plant_container", {
+        callAukGardenService(hass, "plant_container", {
           container_id: Number(form.dataset.container),
           plant_id: data.plant_id,
           ...(data.planted_on ? { planted_on: data.planted_on } : {}),
@@ -248,7 +249,7 @@ export const bindGrowingEvents = (root, callService) => {
   root.querySelectorAll("[data-toggle-pair]")
     .forEach((button) => {
       button.addEventListener("click", () => {
-        callService("set_pair_linked", {
+        callAukGardenService(hass, "set_pair_linked", {
           pair_id: button.dataset.togglePair,
           linked: button.dataset.linked !== "true",
         });
@@ -258,7 +259,7 @@ export const bindGrowingEvents = (root, callService) => {
   root.querySelectorAll("[data-harvest]")
     .forEach((button) => {
       button.addEventListener("click", () => {
-        callService("harvest", {
+        callAukGardenService(hass, "harvest", {
           container_id: Number(button.dataset.harvest),
           record_harvest: true,
         });
@@ -272,7 +273,7 @@ export const bindGrowingEvents = (root, callService) => {
           "Finish this growing cycle and make the container available?"
         )) return;
 
-        callService("finish_growing", {
+        callAukGardenService(hass, "finish_growing", {
           container_id: Number(button.dataset.finish),
           record_harvest: true,
         });
@@ -287,7 +288,7 @@ export const bindGrowingEvents = (root, callService) => {
         new FormData(event.currentTarget).entries()
       );
 
-      callService("add_plant_definition", {
+      callAukGardenService(hass, "add_plant_definition", {
         name: data.name,
         variety: data.variety,
         days_to_first_sprouts: Number(data.days_to_first_sprouts),
@@ -307,7 +308,7 @@ export const bindGrowingEvents = (root, callService) => {
         new FormData(form).entries()
       );
 
-      callService("update_plant", {
+      callAukGardenService(hass, "update_plant", {
         plant_id: form.dataset.edit,
         ...data,
       });
@@ -317,7 +318,7 @@ export const bindGrowingEvents = (root, callService) => {
   root.querySelectorAll("[data-remove]").forEach((button) => {
     button.addEventListener("click", () => {
       if (window.confirm("Remove this plant from Auk Garden?")) {
-        callService("remove_plant", {
+        callAukGardenService(hass, "remove_plant", {
           plant_id: button.dataset.remove,
         });
       }

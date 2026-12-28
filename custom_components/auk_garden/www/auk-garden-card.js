@@ -2,9 +2,6 @@
 
 import {
   escapeHtml,
-  displayState,
-  getTimeValue,
-  renderStatusSelect,
 } from "./modules/helpers.js";
 
 import {
@@ -84,10 +81,6 @@ class AukGardenCard extends HTMLElement {
 
   getCardSize() {
     return 6;
-  }
-
-  _callService(service, data) {
-    this._hass.callService("auk_garden", service, data);
   }
 
   _render() {
@@ -248,10 +241,7 @@ class AukGardenCard extends HTMLElement {
         </section>
       </ha-card>`;
 
-    bindGrowingEvents(
-      this.shadowRoot,
-      (service, data) => this._callService(service, data)
-    );
+    bindGrowingEvents(this.shadowRoot, this._hass);
 
     bindLightControlEvents(
       this.shadowRoot,
