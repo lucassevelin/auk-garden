@@ -73,6 +73,24 @@ class AukGardenCard extends HTMLElement {
       return states[entityId];
     };
 
+    const getSelectOptions = (entity) =>
+      (entity?.attributes?.options ?? []).map((option) => `
+        <option
+          value="${escapeHtml(option)}"
+          ${entity.state === option ? "selected" : ""}
+        >
+          ${escapeHtml(option)}
+        </option>
+      `).join("");
+
+    const getTimeValue = (entity) => {
+      const value = entity?.state;
+
+      return value && !["unknown", "unavailable"].includes(value)
+        ? value.slice(0, 5)
+        : "";
+    };
+
     const light = getEntity("light", "light.auk_mini_2");
     const growth = getEntity(
       "growth_mode",
@@ -89,6 +107,43 @@ class AukGardenCard extends HTMLElement {
     const clockDrift = getEntity("clock_drift");
     const syncClock = getEntity("sync_clock");
 
+    const lightControls = `
+      <section class="device-controls">
+        <h3>Device controls</h3>
+
+        <div class="control-row">
+          <div>
+            <b>Grow light</b>
+            <small>${light?.state === "on" ? "Currently on" : "Currently off"}</small>
+          </div>
+
+          <button
+            class="light-toggle ${light?.state === "on" ? "active" : ""}"
+            id="toggle-light"
+            ${!light || ["unknown", "unavailable"].includes(light.state)
+              ? "disabled"
+              : ""}
+          >
+            ${light?.state === "on" ? "Turn off" : "Turn on"}
+          </button>
+        </div>
+
+        <label class="control-field">
+          Light mode
+          <select id="light-mode" ${!lightMode ? "disabled" : ""}>
+            ${getSelectOptions(lightMode)}
+          </select>
+        </label>
+
+        <label class="control-field">
+          Growth mode
+          <select id="growth-mode" ${!growth ? "disabled" : ""}>
+            ${getSelectOptions(growth)}
+          </select>
+        </label>
+      </section>
+    `;
+
     const capitalize = (str) => {
       return str.charAt(0).toUpperCase() + str.slice(1)
     }
@@ -100,12 +155,31 @@ class AukGardenCard extends HTMLElement {
         : "—";
     };
 
-    const sliceEntity = (entity, cutoff) => {
-      const state = entity?.state;
-      return state && !["unkown", "unavilable"].includes(state)
-        ? state.substring(0, state.length - cutoff)
-        : "-";
-    }
+    const renderStatusSelect = (entity, label, key) => {
+      const options = entity?.attributes?.options ?? [];
+      const available = entity &&
+        !["unknown", "unavailable"].includes(entity.state);
+
+      return `
+        <div class="status">
+          <small>${label}</small>
+          <select
+            class="status-select"
+            data-status-select="${key}"
+            ${!available || !options.length ? "disabled" : ""}
+          >
+            ${options.map((option) => `
+              <option
+                value="${escapeHtml(option)}"
+                ${option === entity.state ? "selected" : ""}
+              >
+                ${escapeHtml(capitalize(option))}
+              </option>
+            `).join("")}
+          </select>
+        </div>
+      `;
+    };
 
     const progressValue = Number(
       String(cycleProgress?.state ?? "").replace("%", "")
@@ -530,6 +604,115 @@ class AukGardenCard extends HTMLElement {
             grid-template-columns:1fr;
           }
         }
+        .device-controls {
+          padding:16px;
+          border-top:1px solid var(--divider-color);
+        }
+
+        .control-row {
+          display:flex;
+          align-items:center;
+          justify-content:space-between;
+          gap:12px;
+          padding:14px 0;
+          border-bottom:1px solid var(--divider-color);
+        }
+
+        .control-row small {
+          display:block;
+          margin-top:4px;
+          color:var(--secondary-text-color);
+          font-size:11px;
+        }
+
+        .light-toggle {
+          background:var(--secondary-background-color);
+          color:var(--primary-text-color);
+          font-weight:600;
+        }
+
+        .light-toggle.active {
+          background:var(--success-color, #668c60);
+          color:white;
+        }
+
+        .control-field {
+          display:grid;
+          gap:7px;
+          margin-top:14px;
+          font-size:12px;
+          color:var(--secondary-text-color);
+        }
+
+        .control-field select,
+        .schedule-item input {
+          box-sizing:border-box;
+          width:100%;
+          min-width:0;
+          padding:11px;
+          border:1px solid var(--divider-color);
+          border-radius:10px;
+          background:var(--card-background-color);
+          color:var(--primary-text-color);
+          font:inherit;
+        }
+
+        .schedule-item input {
+          font-size:20px;
+          font-weight:600;
+        }
+
+        .schedule-item input:disabled,
+        .control-field select:disabled {
+          opacity:.5;
+        }
+
+        button:disabled {
+          opacity:.4;
+          cursor:not-allowed;
+        }
+
+        .status-select {
+          display: block;
+          width: 100%;
+          padding: 0;
+          border: 0;
+          outline: none;
+          appearance: none;
+          background: transparent;
+          color: var(--primary-text-color);
+          font: inherit;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+
+        .status-select:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+
+        .light-toggle {
+          display: block;
+          width: 100%;
+          padding: 0;
+          border: 0;
+          border-radius: 0;
+          background: transparent;
+          color: var(--primary-text-color);
+          font-size: 13px;
+          font-weight: 600;
+          text-align: left;
+        }
+
+        .light-toggle.is-on {
+          color: var(--success-color, #668c60);
+        }
+
+        .light-toggle:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
       </style>
       <ha-card>
         <div class="hero">
@@ -537,22 +720,46 @@ class AukGardenCard extends HTMLElement {
           <p>Indoor growing companion</p>
         </div>
         <div class="status-grid">
-          <div class="status"><small>Grow light</small><b>${escapeHtml(displayState(light))}</b></div>
-          <div class="status"><small>Growth mode</small><b>${escapeHtml(displayState(growth))}</b></div>
-          <div class="status"><small>Light mode</small><b>${escapeHtml(displayState(lightMode))}</b></div>
+          <div class="status">
+            <small>Grow light</small>
+            <button
+              class="light-toggle ${light?.state === "on" ? "is-on" : ""}"
+              id="light-toggle"
+              aria-pressed="${light?.state === "on"}"
+              ${!light || ["unknown", "unavailable"].includes(light.state)
+                ? "disabled"
+                : ""}
+            >
+              ${escapeHtml(displayState(light))}
+            </button>
+          </div>
+
+          ${renderStatusSelect(growth, "Growth mode", "growth")}
+          ${renderStatusSelect(lightMode, "Light mode", "light-mode")}
         </div>
         <section class="schedule">
           <h3>Lighting schedule</h3>
 
           <div class="schedule-grid">
-            <div class="schedule-item">
+            <label class="schedule-item">
               <small>Lights turn on</small>
-              <b>${escapeHtml(sliceEntity(cycleStart, 3))}</b>
-            </div>
-            <div class="schedule-item">
+              <input
+                type="time"
+                id="cycle-start"
+                value="${escapeHtml(getTimeValue(cycleStart))}"
+                ${!cycleStart ? "disabled" : ""}
+              >
+            </label>
+
+            <label class="schedule-item">
               <small>Lights turn off</small>
-              <b>${escapeHtml(sliceEntity(cycleFinish, 3))}</b>
-            </div>
+              <input
+                type="time"
+                id="cycle-finish"
+                value="${escapeHtml(getTimeValue(cycleFinish))}"
+                ${!cycleFinish ? "disabled" : ""}
+              >
+            </label>
           </div>
 
           <div class="section-head">
@@ -565,8 +772,12 @@ class AukGardenCard extends HTMLElement {
           <div class="progress-track">
             <span style="width:${progressPercent ?? 0}%"></span>
           </div>
+
+          <p class="muted">
+            Changes are applied directly to your AUK Mini 2.
+          </p>
         </section>
-                <section class="device-status">
+        <section class="device-status">
           <h3>Device status</h3>
 
           <div class="device-row">
@@ -756,6 +967,111 @@ class AukGardenCard extends HTMLElement {
           button.disabled = false;
         }
       });
+
+    // Toggle grow light
+    this.shadowRoot.querySelector("#toggle-light")
+      ?.addEventListener("click", async (event) => {
+        const button = event.currentTarget;
+
+        if (!light?.entity_id) return;
+
+        const service = light.state === "on"
+          ? "turn_off"
+          : "turn_on";
+
+        button.disabled = true;
+
+        try {
+          await this._hass.callService("light", service, {
+            entity_id: light.entity_id,
+          });
+        } catch (error) {
+          console.error("Auk Garden: Light control failed.", error);
+          button.disabled = false;
+        }
+      });
+
+    // Change light mode
+    this.shadowRoot.querySelector("#light-mode")
+      ?.addEventListener("change", async (event) => {
+        if (!lightMode?.entity_id) return;
+
+        const value = event.target.value;
+
+        try {
+          await this._hass.callService("select", "select_option", {
+            entity_id: lightMode.entity_id,
+            option: value,
+          });
+        } catch (error) {
+          console.error("Auk Garden: Light mode change failed.", error);
+        }
+      });
+
+    // Change growth mode
+    this.shadowRoot.querySelector("#growth-mode")
+      ?.addEventListener("change", async (event) => {
+        if (!growth?.entity_id) return;
+
+        const value = event.target.value;
+
+        try {
+          await this._hass.callService("select", "select_option", {
+            entity_id: growth.entity_id,
+            option: value,
+          });
+        } catch (error) {
+          console.error("Auk Garden: Growth mode change failed.", error);
+        }
+      });
+
+    // Debounced lighting schedule updates
+    this._cycleTimeTimers ??= {};
+
+    const commitCycleTime = async (entity, value, label) => {
+      if (!entity?.entity_id || !value) return;
+
+      clearTimeout(this._cycleTimeTimers[label]);
+      delete this._cycleTimeTimers[label];
+
+      try {
+        await this._hass.callService("time", "set_value", {
+          entity_id: entity.entity_id,
+          time: `${value}:00`,
+        });
+      } catch (error) {
+        console.error(`Auk Garden: ${label} update failed.`, error);
+      }
+    };
+
+    const updateCycleTime = (entity, value, label) => {
+      if (!entity?.entity_id || !value) return;
+
+      clearTimeout(this._cycleTimeTimers[label]);
+
+      this._cycleTimeTimers[label] = setTimeout(() => {
+        commitCycleTime(entity, value, label);
+      }, 1000);
+    };
+
+    const addCycleTimeListeners = (selector, entity, label) => {
+      const input = this.shadowRoot.querySelector(selector);
+      if (!input) return;
+
+      input.addEventListener("input", (event) => {
+        updateCycleTime(entity, event.target.value, label);
+      });
+
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commitCycleTime(entity, event.target.value, label);
+        }
+      });
+};
+
+addCycleTimeListeners("#cycle-start", cycleStart, "Cycle start");
+addCycleTimeListeners("#cycle-finish", cycleFinish, "Cycle finish");
   }
 }
 
@@ -900,6 +1216,44 @@ class AukGardenCardEditor extends HTMLElement {
         ${entityFields}
       </div>
     `;
+
+    // Grow light toggle
+    this.shadowRoot.querySelector("#light-toggle")
+      ?.addEventListener("click", async (event) => {
+        const button = event.currentTarget;
+
+        button.disabled = true;
+
+        try {
+          await this._hass.callService("light", "toggle", {
+            entity_id: light.entity_id,
+          });
+        } catch (error) {
+          console.error("Auk Garden: Light toggle failed.", error);
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+    // Growth and light mode selectors
+    this.shadowRoot.querySelectorAll("[data-status-select]")
+      .forEach((select) => {
+        select.addEventListener("change", async (event) => {
+          const key = event.currentTarget.dataset.statusSelect;
+          const entity = key === "growth" ? growth : lightMode;
+
+          if (!entity?.entity_id) return;
+
+          try {
+            await this._hass.callService("select", "select_option", {
+              entity_id: entity.entity_id,
+              option: event.currentTarget.value,
+            });
+          } catch (error) {
+            console.error(`Auk Garden: ${key} update failed.`, error);
+          }
+        });
+      });
 
     this.shadowRoot.querySelector("#title")
       ?.addEventListener("change", (event) => {
