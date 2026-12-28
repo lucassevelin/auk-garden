@@ -1,0 +1,59 @@
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate tag format
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Invalid tag format: $GITHUB_REF_NAME"
+            echo "Expected format: v1.2.3"
+            exit 1
+          fi
+
+      - name: Validate version
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          VERSION=$(jq -r '.version' custom_components/auk_garden/manifest.json)
+
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "Tag version ($TAG) does not match manifest ($VERSION)"
+            exit 1
+          fi
+
+          echo "Version validated: $VERSION"
+
+      - name: Validate main branch
+        run: |
+          git fetch origin main
+
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Tagged commit is not part of main!"
+            exit 1
+          fi
+
+          echo "Tagged commit belongs to main."
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag
