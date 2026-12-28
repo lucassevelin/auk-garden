@@ -1020,7 +1020,7 @@ class AukGardenCard extends HTMLElement {
       });
 
     // Toggle grow light
-    this.shadowRoot.querySelector("#toggle-light")
+    this.shadowRoot.querySelector("#light-toggle")
       ?.addEventListener("click", async (event) => {
         const button = event.currentTarget;
 
