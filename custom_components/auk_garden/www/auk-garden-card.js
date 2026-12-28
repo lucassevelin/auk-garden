@@ -597,64 +597,54 @@ class AukGardenCard extends HTMLElement {
         }
       });
 
-    // Toggle grow light
+    // Grow light toggle
     this.shadowRoot.querySelector("#light-toggle")
       ?.addEventListener("click", async (event) => {
         const button = event.currentTarget;
 
-        if (!light?.entity_id) return;
-
-        const service = light.state === "on"
-          ? "turn_off"
-          : "turn_on";
-
         button.disabled = true;
 
         try {
-          await this._hass.callService("light", service, {
+          await this._hass.callService("light", "toggle", {
             entity_id: light.entity_id,
           });
         } catch (error) {
-          console.error("Auk Garden: Light control failed.", error);
+          console.error("Auk Garden: Light toggle failed.", error);
+        } finally {
           button.disabled = false;
         }
       });
 
-    // Change light mode
-    this.shadowRoot.querySelector("#light-mode")
-      ?.addEventListener("change", async (event) => {
-        if (!lightMode?.entity_id) return;
+    
+    // Change growth and light modes
+    this.shadowRoot.querySelectorAll("[data-status-select]")
+      .forEach((select) => {
+        select.addEventListener("change", async (event) => {
+          const key = event.currentTarget.dataset.statusSelect;
 
-        const value = event.target.value;
+          const entity = key === "growth"
+            ? growth
+            : lightMode;
 
-        try {
-          await this._hass.callService("select", "select_option", {
-            entity_id: lightMode.entity_id,
-            option: value,
-          });
-        } catch (error) {
-          console.error("Auk Garden: Light mode change failed.", error);
-        }
+          if (!entity?.entity_id) {
+            console.error(`Auk Garden: ${key} entity not found.`);
+            return;
+          }
+
+          try {
+            await this._hass.callService("select", "select_option", {
+              entity_id: entity.entity_id,
+              option: event.currentTarget.value,
+            });
+          } catch (error) {
+            console.error(
+              `Auk Garden: ${key} update failed.`,
+              error
+            );
+          }
+        });
       });
 
-    // Change growth mode
-    this.shadowRoot.querySelector("#growth")
-      ?.addEventListener("change", async (event) => {
-        if (!growth?.entity_id) return;
-        console.log("Growth mode change requested")
-
-        const value = event.target.value;
-        console.log("Switching to", value)
-
-        try {
-          await this._hass.callService("select", "select_option", {
-            entity_id: growth.entity_id,
-            option: value,
-          });
-        } catch (error) {
-          console.error("Auk Garden: Growth mode change failed.", error);
-        }
-      });
 
     // Debounced lighting schedule updates
     this._cycleTimeTimers ??= {};
@@ -809,45 +799,6 @@ class AukGardenCardEditor extends HTMLElement {
         ${entityFields}
       </div>
     `;
-
-    // Grow light toggle
-    this.shadowRoot.querySelector("#light-toggle")
-      ?.addEventListener("click", async (event) => {
-        const button = event.currentTarget;
-
-        button.disabled = true;
-
-        try {
-          await this._hass.callService("light", "toggle", {
-            entity_id: light.entity_id,
-          });
-        } catch (error) {
-          console.error("Auk Garden: Light toggle failed.", error);
-        } finally {
-          button.disabled = false;
-        }
-      });
-
-    // Growth and light mode selectors
-    this.shadowRoot.querySelectorAll("[data-status-select]")
-      .forEach((select) => {
-        select.addEventListener("change", async (event) => {
-          const key = event.currentTarget.dataset.statusSelect;
-          const entity = key === "growth" ? growth : lightMode;
-          console.log("here")
-
-          if (!entity?.entity_id) return;
-
-          try {
-            await this._hass.callService("select", "select_option", {
-              entity_id: entity.entity_id,
-              option: event.currentTarget.value,
-            });
-          } catch (error) {
-            console.error(`Auk Garden: ${key} update failed.`, error);
-          }
-        });
-      });
 
     this.shadowRoot.querySelector("#title")
       ?.addEventListener("change", (event) => {
