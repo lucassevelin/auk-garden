@@ -2,9 +2,9 @@
 
 import {
   escapeHtml,
-  capitalize,
   displayState,
   getTimeValue,
+  renderStatusSelect
 } from "./modules/helpers.js";
 
 
@@ -41,6 +41,27 @@ class AukGardenCard extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._config = {};
     this._hass = undefined;
+    this._lastRenderSignature = null;
+
+    this._pendingRender = false;
+
+    this.shadowRoot.addEventListener("focusout", (event) => {
+      const next = event.relatedTarget;
+
+      // Keep editing if focus moves to another input inside the card.
+      if (
+        next &&
+        this.shadowRoot.contains(next) &&
+        next.matches("input, select, textarea")
+      ) {
+        return;
+      }
+
+      if (this._pendingRender) {
+        this._pendingRender = false;
+        this._render();
+      }
+    });
   }
 
   setConfig(config) {
@@ -112,31 +133,36 @@ class AukGardenCard extends HTMLElement {
     const clockDrift = getEntity("clock_drift");
     const syncClock = getEntity("sync_clock");
 
-    const renderStatusSelect = (entity, label, key) => {
-      const options = entity?.attributes?.options ?? [];
-      const available = entity &&
-        !["unknown", "unavailable"].includes(entity.state);
+    const renderSignature = JSON.stringify({
+      config: this._config,
+      plants: attributes,
+      entities: [
+        light,
+        growth,
+        lightMode,
+        cycleStart,
+        cycleFinish,
+        cycleProgress,
+        clockDrift,
+        syncClock,
+      ],
+    });
 
-      return `
-        <div class="status">
-          <small>${label}</small>
-          <select
-            class="status-select"
-            data-status-select="${key}"
-            ${!available || !options.length ? "disabled" : ""}
-          >
-            ${options.map((option) => `
-              <option
-                value="${escapeHtml(option)}"
-                ${option === entity.state ? "selected" : ""}
-              >
-                ${escapeHtml(capitalize(option))}
-              </option>
-            `).join("")}
-          </select>
-        </div>
-      `;
-    };
+    if (renderSignature === this._lastRenderSignature) {
+      return;
+    }
+
+    const activeElement = this.shadowRoot.activeElement;
+
+    if (
+      activeElement &&
+      activeElement.matches("input, select, textarea")
+    ) {
+      this._pendingRender = true;
+      return;
+    }
+
+    this._lastRenderSignature = renderSignature;
 
     const progressValue = Number(
       String(cycleProgress?.state ?? "").replace("%", "")
@@ -547,14 +573,6 @@ class AukGardenCard extends HTMLElement {
         event.currentTarget.closest("details").open = false;
       });
 
-    this.shadowRoot.querySelector("#add-form")?.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const data = Object.fromEntries(new FormData(event.currentTarget).entries());
-      this._callService("add_plant", data);
-      event.currentTarget.reset();
-      event.currentTarget.closest("details").open = false;
-    });
-
     this.shadowRoot.querySelectorAll(".edit-form").forEach((form) => {
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -590,6 +608,11 @@ class AukGardenCard extends HTMLElement {
           });
 
           button.textContent = "Clock sync requested";
+
+          setTimeout(() => {
+            button.disabled = false;
+            button.textContent = "↻ Synchronize clock";
+          }, 2500);
         } catch (error) {
           console.error("Auk Garden: Clock synchronization failed.", error);
           button.textContent = "Synchronization failed";

@@ -27,3 +27,29 @@ export const getTimeValue = (entity) => {
     ? value.slice(0, 5)
     : "";
 };
+
+export const renderStatusSelect = (entity, label, key) => {
+  const options = entity?.attributes?.options ?? [];
+  const available = entity &&
+    !["unknown", "unavailable"].includes(entity.state);
+
+  return `
+    <div class="status">
+      <small>${label}</small>
+      <select
+        class="status-select"
+        data-status-select="${key}"
+        ${!available || !options.length ? "disabled" : ""}
+      >
+        ${options.map((option) => `
+          <option
+            value="${escapeHtml(option)}"
+            ${option === entity.state ? "selected" : ""}
+          >
+            ${escapeHtml(capitalize(option))}
+          </option>
+        `).join("")}
+      </select>
+    </div>
+  `;
+};
