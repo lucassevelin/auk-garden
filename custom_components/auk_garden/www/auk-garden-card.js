@@ -1,7 +1,12 @@
-/* Auk Garden custom card — initial MVP */
-const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-}[char]));
+/* Auk Garden custom card */
+
+import {
+  escapeHtml,
+  capitalize,
+  displayState,
+  getTimeValue,
+} from "./modules/helpers.js";
+
 
 const ENTITY_FIELDS = {
   light: "Grow light",
@@ -83,24 +88,6 @@ class AukGardenCard extends HTMLElement {
       return states[entityId];
     };
 
-    const getSelectOptions = (entity) =>
-      (entity?.attributes?.options ?? []).map((option) => `
-        <option
-          value="${escapeHtml(option)}"
-          ${entity.state === option ? "selected" : ""}
-        >
-          ${escapeHtml(option)}
-        </option>
-      `).join("");
-
-    const getTimeValue = (entity) => {
-      const value = entity?.state;
-
-      return value && !["unknown", "unavailable"].includes(value)
-        ? value.slice(0, 5)
-        : "";
-    };
-
     const light = getEntity("light", "light.auk_mini_2");
     const growth = getEntity(
       "growth_mode",
@@ -124,17 +111,6 @@ class AukGardenCard extends HTMLElement {
     const cycleProgress = getEntity("light_cycle_progress");
     const clockDrift = getEntity("clock_drift");
     const syncClock = getEntity("sync_clock");
-
-    const capitalize = (str) => {
-      return str.charAt(0).toUpperCase() + str.slice(1)
-    }
-
-    const displayState = (entity) => {
-      const state = entity?.state;
-      return state && !["unknown", "unavailable"].includes(state)
-        ? capitalize(state)
-        : "—";
-    };
 
     const renderStatusSelect = (entity, label, key) => {
       const options = entity?.attributes?.options ?? [];
@@ -662,11 +638,13 @@ class AukGardenCard extends HTMLElement {
       });
 
     // Change growth mode
-    this.shadowRoot.querySelector("#growth-mode")
+    this.shadowRoot.querySelector("#growth")
       ?.addEventListener("change", async (event) => {
         if (!growth?.entity_id) return;
+        console.log("Growth mode change requested")
 
         const value = event.target.value;
+        console.log("Switching to", value)
 
         try {
           await this._hass.callService("select", "select_option", {
@@ -856,6 +834,7 @@ class AukGardenCardEditor extends HTMLElement {
         select.addEventListener("change", async (event) => {
           const key = event.currentTarget.dataset.statusSelect;
           const entity = key === "growth" ? growth : lightMode;
+          console.log("here")
 
           if (!entity?.entity_id) return;
 
