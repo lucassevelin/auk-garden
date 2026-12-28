@@ -101,6 +101,14 @@ class AukGardenCard extends HTMLElement {
       "select.auk_mini_2_light_mode"
     );
 
+    const deviceEntities = [light, growth, lightMode].filter(Boolean);
+
+    const isConnected =
+      deviceEntities.length > 0 &&
+      deviceEntities.every(
+        (entity) => !["unknown", "unavailable"].includes(entity.state)
+      );
+
     const cycleStart = getEntity("light_cycle_start");
     const cycleFinish = getEntity("light_cycle_finish");
     const cycleProgress = getEntity("light_cycle_progress");
@@ -713,11 +721,54 @@ class AukGardenCard extends HTMLElement {
           opacity: 0.6;
           cursor: not-allowed;
         }
+
+        .hero-heading {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 12px;
+        }
+
+        .connection-status {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          margin-top: 5px;
+          font-size: 12px;
+          font-weight: 600;
+          white-space: nowrap;
+          opacity: 0.9;
+        }
+
+        .connection-dot {
+          width: 7px;
+          height: 7px;
+          flex-shrink: 0;
+          border-radius: 50%;
+          background: currentColor;
+        }
+
+        .connection-status.connected {
+          color: #b9e6a9;
+        }
+
+        .connection-status.disconnected {
+          color: #ffaaaa;
+        }
       </style>
       <ha-card>
         <div class="hero">
-          <h2>${escapeHtml(this._config.title)}</h2>
-          <p>Indoor growing companion</p>
+          <div class="hero-heading">
+            <div>
+              <h2>${escapeHtml(this._config.title)}</h2>
+              <p>Indoor growing companion</p>
+            </div>
+
+            <div class="connection-status ${isConnected ? "connected" : "disconnected"}">
+              <span class="connection-dot"></span>
+              ${isConnected ? "Connected" : "Disconnected"}
+            </div>
+          </div>
         </div>
         <div class="status-grid">
           <div class="status">
